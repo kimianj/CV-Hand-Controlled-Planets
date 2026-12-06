@@ -1,5 +1,5 @@
 import cv2
-from gestures import PinchDetector, SwipeDetector, ZoomGestures
+from gestures import PinchDetector, SwipeDetector, ZoomGestures, GrabGesture
 from hand_tracker import HandTracker
 from planets import PlanetCarousel, load_planets
 
@@ -38,6 +38,7 @@ def run():
     zoom = ZoomGestures()
     swipe = SwipeDetector()
     carousel = PlanetCarousel(load_planets())
+    grab = GrabGesture()
     show_debug = True
 
     while True:
@@ -51,6 +52,13 @@ def run():
         hands = tracker.detect(frame)
         pinches = pinch.update(hands)
         zoom_scale = zoom.update(pinches)
+
+        h, w = frame.shape[:2]
+        new_center = grab.update(pinches, zoom.active, carousel.last_center, carousel.last_radius)
+        if new_center is not None:
+            carousel.position = (new_center[0] / w, new_center[1] / h)
+
+
         direction = swipe.update(hands, pinches, zoom.active, frame.shape[1])
         if direction == "left":
             carousel.next()
@@ -59,9 +67,13 @@ def run():
 
         # 2. draw: planet first, so hands and text appear on top of it
         carousel.draw(frame, zoom_scale)
+        if grab.hand is not None:
+             cv2.circle(frame, carousel.last_center, carousel.last_radius + 8, (255, 255, 255), 2)
         if show_debug:
             draw_debug(frame, hands, pinches, zoom, zoom_scale, tracker)
         draw_name(frame, carousel.current.name)
+
+       
 
         cv2.imshow(WINDOW, frame)
         key = cv2.waitKey(1) & 0xFF
@@ -69,6 +81,10 @@ def run():
             break
         if key == ord('h'):
             show_debug = not show_debug
+        if key == ord('r'):
+            carousel.position = (0.5, 0.5)  # reset position
+            zoom.scale = 1.0                  # reset zoom
+            zoom.smooth_scale = 1.0
 
     tracker.close()
     camera.release()

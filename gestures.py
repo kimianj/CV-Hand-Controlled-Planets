@@ -17,6 +17,8 @@ swipe_cooldown = 0.6    # seconds to ignore swipes after one is detected
 swipe_grace = 0.15   # seconds the hand can vanish without resetting the swipe
 swipe_rearm = 0.05   # the hand must move less than this (fraction of width) to count as settled
 
+grab_margine = 1.15
+
 @dataclass
 class PinchState:
     is_pinching: bool 
@@ -139,4 +141,37 @@ class SwipeDetector:
             self.armed = False
             self.cooldown_until = now + swipe_cooldown
             return "right" if moved > 0 else "left"
+        return None
+
+class GrabGesture:
+    def __init__(self):
+        self.hand = None
+        self.offset = (0,0)
+        self.was_pinching = {}
+
+    def update(self, pinches, zoom_active, planet_center, planet_radius):
+        started = {label for label, s in pinches.items()
+                if s.is_pinching and not self.was_pinching.get(label, False)}
+        self.was_pinching = {label: s.is_pinching for label, s in pinches.items()}
+
+        # zoom wins: let go
+        if zoom_active:
+            self.hand = None
+            return None
+
+        # already holding: follow the pinch, or let go if it ended
+        if self.hand is not None:
+            state = pinches.get(self.hand)
+            if state is None or not state.is_pinching:
+                self.hand = None
+                return None
+            return (state.point[0] + self.offset[0], state.point[1] + self.offset[1])
+
+        # not holding: only a pinch that started on the planet grabs it
+        for label in started:
+            point = pinches[label].point
+            if math.dist(point, planet_center) <= planet_radius * grab_margine:
+                self.hand = label
+                self.offset = (planet_center[0] - point[0], planet_center[1] - point[1])  # saved once
+                return planet_center
         return None

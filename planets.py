@@ -29,6 +29,9 @@ class PlanetCarousel:
         self.slide_start = 0.0
         self.slide_dir = 0            # +1: new planet comes in from the right, -1: from the left
         self.start_time = time.monotonic()
+        self.position = (0.5, 0.5)
+        self.last_center = (0,0)
+        self.last_radius = 0
 
     @property
     def current(self):
@@ -48,8 +51,10 @@ class PlanetCarousel:
 
     def draw(self, frame, scale):
         h, w = frame.shape[:2]
-        cx, cy = w // 2, h // 2
+        cx, cy = int(self.position[0] * w), int(self.position[1] * h)
         size = int(BASE_SIZE * h * scale)
+        self.last_center = (cx, cy)
+        self.last_radius = size // 2
         now = time.monotonic()
 
         # how far through the slide we are: 0 = just swiped, 1 = finished
